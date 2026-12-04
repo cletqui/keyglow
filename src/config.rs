@@ -26,6 +26,8 @@ pub struct Window {
     pub layer: String,
     pub opacity: f32,
     pub output: Option<String>,
+    pub dim_opacity: f32,
+    pub hover_fade: bool,
 }
 
 impl Default for Window {
@@ -36,6 +38,8 @@ impl Default for Window {
             layer: "top".into(),
             opacity: 1.0,
             output: None,
+            dim_opacity: 0.12,
+            hover_fade: false,
         }
     }
 }
@@ -188,6 +192,17 @@ mod tests {
     fn colors_parse_with_and_without_hash() {
         assert_eq!(parse_color("#ff0000"), [1.0, 0.0, 0.0]);
         assert_eq!(parse_color("00ff00"), [0.0, 1.0, 0.0]);
+    }
+
+    #[test]
+    fn dim_defaults_and_overrides() {
+        let cfg: Config = toml::from_str("").unwrap();
+        assert_eq!(cfg.window.dim_opacity, 0.12);
+        assert!(!cfg.window.hover_fade);
+        let cfg: Config =
+            toml::from_str("[window]\ndim_opacity = 0.0\nhover_fade = true\n").unwrap();
+        assert_eq!(cfg.window.dim_opacity, 0.0);
+        assert!(cfg.window.hover_fade);
     }
 
     #[test]

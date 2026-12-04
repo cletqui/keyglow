@@ -9,17 +9,22 @@ use smithay_client_toolkit::{
         calloop::{
             EventLoop, Interest, LoopHandle, Mode, PostAction,
             generic::Generic,
+            signals::{Signal, Signals},
             timer::{TimeoutAction, Timer},
         },
         calloop_wayland_source::WaylandSource,
         client::{
             Connection, QueueHandle,
             globals::registry_queue_init,
-            protocol::{wl_output, wl_shm, wl_surface},
+            protocol::{wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
         },
     },
     registry::{ProvidesRegistryState, RegistryState},
     registry_handlers,
+    seat::{
+        Capability, SeatHandler, SeatState,
+        pointer::{PointerEvent, PointerEventKind, PointerHandler},
+    },
     shell::{
         WaylandSurface,
         wlr_layer::{
@@ -42,6 +47,10 @@ use crate::render::Renderer;
 struct App {
     registry_state: RegistryState,
     output_state: OutputState,
+    seat_state: SeatState,
+    pointer: Option<wl_pointer::WlPointer>,
+    hovered: bool,
+    dimmed: bool,
     shm: Shm,
     layer: Option<LayerSurface>,
     pool: SlotPool,
@@ -165,11 +174,14 @@ impl App {
         let m = self.win.margin;
         layer.set_margin(m, m, m, m);
         layer.set_exclusive_zone(-1);
-        if let Ok(region) = Region::new(&self.compositor) {
-            layer
-                .wl_surface()
-                .set_input_region(Some(region.wl_region()));
+        if !self.win.hover_fade {
+            if let Ok(region) = Region::new(&self.compositor) {
+                layer
+                    .wl_surface()
+                    .set_input_region(Some(region.wl_region()));
+            }
         }
+        self.hovered = false;
         layer.commit();
         self.layer = Some(layer);
         self.dirty = true;
@@ -259,6 +271,12 @@ impl App {
         let glow = self.glows();
         self.renderer
             .draw(&mut pixmap, scale as f32, &self.layout, &self.keymap, &glow);
+        if self.hovered || self.dimmed {
+            let k = self.win.dim_opacity.clamp(0.0, 1.0);
+            for byte in pixmap.data_mut() {
+                *byte = (*byte as f32 * k) as u8;
+            }
+        }
 
         let stride = pw as i32 * 4;
         let Ok((buffer, canvas)) =
@@ -358,6 +376,70 @@ impl LayerShellHandler for App {
     }
 }
 
+impl SeatHandler for App {
+    fn seat_state(&mut self) -> &mut SeatState {
+        &mut self.seat_state
+    }
+
+    fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
+
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        capability: Capability,
+    ) {
+        if capability == Capability::Pointer && self.win.hover_fade && self.pointer.is_none() {
+            self.pointer = self.seat_state.get_pointer(qh, &seat).ok();
+        }
+    }
+
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: wl_seat::WlSeat,
+        capability: Capability,
+    ) {
+        if capability == Capability::Pointer {
+            if let Some(pointer) = self.pointer.take() {
+                pointer.release();
+            }
+            self.hovered = false;
+            self.dirty = true;
+        }
+    }
+
+    fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
+}
+
+impl PointerHandler for App {
+    fn pointer_frame(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_pointer::WlPointer,
+        events: &[PointerEvent],
+    ) {
+        let Some(layer) = &self.layer else { return };
+        for event in events {
+            if &event.surface != layer.wl_surface() {
+                continue;
+            }
+            let now = match event.kind {
+                PointerEventKind::Enter { .. } => true,
+                PointerEventKind::Leave { .. } => false,
+                _ => continue,
+            };
+            if now != self.hovered {
+                self.hovered = now;
+                self.dirty = true;
+            }
+        }
+    }
+}
+
 impl ShmHandler for App {
     fn shm_state(&mut self) -> &mut Shm {
         &mut self.shm
@@ -370,7 +452,7 @@ impl ProvidesRegistryState for App {
     fn registry(&mut self) -> &mut RegistryState {
         &mut self.registry_state
     }
-    registry_handlers![OutputState];
+    registry_handlers![OutputState, SeatState];
 }
 
 smithay_client_toolkit::delegate_dispatch2!(App);
@@ -422,6 +504,10 @@ pub fn run(cfg: Config, keymap: Keymap, layout: Layout) -> Result<()> {
     let mut app = App {
         registry_state: RegistryState::new(&globals),
         output_state: OutputState::new(&globals, &qh),
+        seat_state: SeatState::new(&globals, &qh),
+        pointer: None,
+        hovered: false,
+        dimmed: false,
         shm,
         layer: None,
         pool,
@@ -491,6 +577,16 @@ pub fn run(cfg: Config, keymap: Keymap, layout: Layout) -> Result<()> {
                 .map_err(|e| anyhow!("inotify source: {e}"))?;
         }
     }
+
+    handle
+        .insert_source(
+            Signals::new(&[Signal::SIGUSR1]).map_err(|e| anyhow!("signals: {e}"))?,
+            |_, _, app: &mut App| {
+                app.dimmed = !app.dimmed;
+                app.dirty = true;
+            },
+        )
+        .map_err(|e| anyhow!("signal source: {e}"))?;
 
     if let Some(follower) = crate::niri::connect() {
         let mut pending = follower.pending;

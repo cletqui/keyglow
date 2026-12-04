@@ -43,6 +43,11 @@ struct Cli {
     toggle: bool,
     #[arg(
         long,
+        help = "Dim or restore the running instance, to see what is behind it"
+    )]
+    dim: bool,
+    #[arg(
+        long,
         value_name = "PNG",
         help = "Render one frame to a PNG file and exit"
     )]
@@ -74,7 +79,7 @@ fn lock_path() -> PathBuf {
     dir.join("keyglow.lock")
 }
 
-fn single_instance(toggle: bool) -> Result<Option<File>> {
+fn single_instance(toggle: bool, dim: bool) -> Result<Option<File>> {
     let mut file = OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -82,6 +87,7 @@ fn single_instance(toggle: bool) -> Result<Option<File>> {
         .write(true)
         .open(lock_path())?;
     match file.try_lock() {
+        Ok(()) if dim => Ok(None),
         Ok(()) => {
             file.set_len(0)?;
             write!(file, "{}", std::process::id())?;
@@ -90,11 +96,13 @@ fn single_instance(toggle: bool) -> Result<Option<File>> {
         Err(TryLockError::WouldBlock) => {
             let mut text = String::new();
             file.read_to_string(&mut text)?;
-            if toggle {
+            if toggle || dim {
                 if let Ok(pid) = text.trim().parse::<i32>() {
-                    let _ = std::process::Command::new("kill")
-                        .arg(pid.to_string())
-                        .status();
+                    let mut kill = std::process::Command::new("kill");
+                    if dim {
+                        kill.arg("-USR1");
+                    }
+                    let _ = kill.arg(pid.to_string()).status();
                 }
             } else {
                 eprintln!("keyglow: already running (use --toggle to stop it)");
@@ -109,7 +117,7 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
 
     let _lock = if cli.snapshot.is_none() {
-        match single_instance(cli.toggle)? {
+        match single_instance(cli.toggle, cli.dim)? {
             Some(file) => Some(file),
             None => return Ok(()),
         }

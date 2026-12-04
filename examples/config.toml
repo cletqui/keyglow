@@ -11,6 +11,7 @@ margin = 8
 output = "focused"
 layer = "top"
 opacity = 1.0
+dim_opacity = 0.12
 
 [style]
 unit = 46.0

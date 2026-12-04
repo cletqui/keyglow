@@ -42,6 +42,17 @@ output (niri). The default layer is `top`, which compositors such as niri hide b
 windows, so the overlay disappears while you watch a video or game. Use `layer = "overlay"` to keep
 it above everything.
 
+### Seeing what is behind
+
+`keyglow --dim` dims the running instance to `dim_opacity` (default `0.12`, `0.0` hides it) and a
+second call restores it. Bind it to a key:
+
+    Mod+Alt+D { spawn "keyglow" "--dim"; }
+
+The overlay stays click-through. A hover mode exists (`hover_fade = true`), but Wayland only delivers
+pointer events to surfaces that take input, so while it is enabled clicks inside the overlay's
+rectangle do not reach the window below. It is off by default.
+
 Only one instance runs at a time. Starting a second one exits with a message, and `--toggle` stops
 the running one even if it was started by something else.
 
