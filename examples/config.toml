@@ -25,3 +25,17 @@ bottom_right_level = 4
 
 [keys.KEY_CAPSLOCK]
 caption = "Esc"
+
+[text]
+anchor = "bottom"
+margin = 24
+width = 960
+size = 30.0
+max_keys = 8
+timeout_ms = 2000
+fade_ms = 400
+compose = true
+show = "all"
+depth = true
+modifier = "#8ab4ff"
+combo = "#80f294"

@@ -2,11 +2,15 @@ use cosmic_text::{
     Attrs, Buffer, Color as TextColor, Family, FontSystem, Metrics, Shaping, SwashCache,
 };
 use std::collections::HashMap;
-use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, Transform};
+use tiny_skia::{
+    Color, FillRule, GradientStop, LinearGradient, Paint, PathBuilder, Pixmap, Point, SpreadMode,
+    Transform,
+};
 
 use crate::config::{Config, parse_color};
 use crate::keymap::Keymap;
 use crate::layout::{KeyShape, Layout, Rect};
+use crate::strip::{CapKind, DrawItem};
 
 type Rgb = [f32; 3];
 
@@ -45,6 +49,14 @@ pub struct Renderer {
     bottom_right: Option<u32>,
     home: Vec<u16>,
     color_override: HashMap<u16, Rgb>,
+    alpha: f32,
+    strip_size: f32,
+    strip_width: u32,
+    strip_bg: Rgb,
+    strip_fg: Rgb,
+    strip_combo: Rgb,
+    strip_mod: Rgb,
+    strip_depth: bool,
 }
 
 fn home_code(name: &str) -> Option<u16> {
@@ -76,6 +88,14 @@ impl Renderer {
             top_right: cfg.legend.top_right_level,
             bottom_right: cfg.legend.bottom_right_level,
             home: s.home_keys.iter().filter_map(|n| home_code(n)).collect(),
+            alpha: 1.0,
+            strip_size: cfg.text.size,
+            strip_width: cfg.text.width,
+            strip_bg: parse_color(&cfg.text.background),
+            strip_fg: parse_color(&cfg.text.text),
+            strip_combo: parse_color(&cfg.text.combo),
+            strip_mod: parse_color(&cfg.text.modifier),
+            strip_depth: cfg.text.depth,
             color_override: cfg
                 .keys
                 .iter()
@@ -92,6 +112,172 @@ impl Renderer {
             (layout.width * self.unit + 2.0 * pad).ceil() as u32,
             (layout.height * self.unit + 2.0 * pad).ceil() as u32,
         )
+    }
+
+    pub fn strip_dimensions(&self) -> (u32, u32) {
+        (self.strip_width, (self.strip_size * 2.7).ceil() as u32)
+    }
+
+    fn text_width(&mut self, text: &str, size: f32) -> f32 {
+        let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(size, size * 1.2));
+        buffer.set_size(None, None);
+        let family = match self.family.as_str() {
+            "sans-serif" => Family::SansSerif,
+            "serif" => Family::Serif,
+            "monospace" => Family::Monospace,
+            name => Family::Name(name),
+        };
+        buffer.set_text(text, &Attrs::new().family(family), Shaping::Advanced, None);
+        buffer.shape_until_scroll(&mut self.fonts, false);
+        buffer
+            .layout_runs()
+            .map(|r| r.line_w)
+            .fold(0.0_f32, f32::max)
+    }
+
+    pub fn draw_strip(&mut self, pixmap: &mut Pixmap, scale: f32, items: &[DrawItem]) {
+        pixmap.fill(Color::TRANSPARENT);
+        if items.is_empty() {
+            return;
+        }
+        let size = self.strip_size * scale;
+        let cap_h = size * 1.75;
+        let pad_x = size * 0.65;
+        let gap_in = size * 0.2;
+        let gap_out = size * 0.5;
+        let max_w = pixmap.width() as f32 - size;
+
+        let mut laid: Vec<(Vec<(String, CapKind, f32)>, f32)> = Vec::new();
+        for item in items {
+            let mut parts = Vec::new();
+            let mut total = 0.0;
+            for (label, kind) in &item.parts {
+                let label = if *kind == CapKind::Text {
+                    self.tail(label, size, max_w * 0.7 - 2.0 * pad_x)
+                } else {
+                    label.clone()
+                };
+                let w = (self.text_width(&label, size) + 2.0 * pad_x).max(cap_h);
+                total += w;
+                parts.push((label, *kind, w));
+            }
+            total += gap_in * (parts.len() - 1) as f32;
+            laid.push((parts, total));
+        }
+        let mut first = 0;
+        let width_of = |from: usize, laid: &Vec<(Vec<(String, CapKind, f32)>, f32)>| -> f32 {
+            laid[from..].iter().map(|(_, w)| *w).sum::<f32>()
+                + gap_out * (laid.len() - from - 1) as f32
+        };
+        while first + 1 < laid.len() && width_of(first, &laid) > max_w {
+            first += 1;
+        }
+        let total = width_of(first, &laid);
+        let mut x = (pixmap.width() as f32 - total) / 2.0;
+        let y = (pixmap.height() as f32 - cap_h) / 2.0;
+        for (item, (parts, width)) in items[first..].iter().zip(laid.into_iter().skip(first)) {
+            let dy = (1.0 - item.enter) * size * 0.45;
+            let alpha = item.alpha * (0.2 + 0.8 * item.enter);
+            let mut cx = x;
+            for (label, kind, w) in parts {
+                self.draw_cap(pixmap, &label, kind, cx, y + dy, w, cap_h, size, alpha);
+                cx += w + gap_in;
+            }
+            x += width + gap_out;
+        }
+    }
+
+    fn tail(&mut self, text: &str, size: f32, limit: f32) -> String {
+        if self.text_width(text, size) <= limit {
+            return text.to_string();
+        }
+        let chars: Vec<char> = text.chars().collect();
+        for start in 1..chars.len() {
+            let candidate: String = std::iter::once('…')
+                .chain(chars[start..].iter().copied())
+                .collect();
+            if self.text_width(&candidate, size) <= limit {
+                return candidate;
+            }
+        }
+        "…".to_string()
+    }
+
+    fn draw_cap(
+        &mut self,
+        pixmap: &mut Pixmap,
+        label: &str,
+        kind: CapKind,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        size: f32,
+        alpha: f32,
+    ) {
+        let radius = size * 0.34;
+        let lift = if self.strip_depth && kind != CapKind::Text {
+            size * 0.09
+        } else {
+            0.0
+        };
+        let (top, bottom, ink) = match kind {
+            CapKind::Key => (
+                mix(self.strip_bg, [1.0; 3], 0.16),
+                mix(self.strip_bg, [1.0; 3], 0.05),
+                self.strip_fg,
+            ),
+            CapKind::Modifier => (
+                mix(self.strip_bg, self.strip_mod, 0.55),
+                mix(self.strip_bg, self.strip_mod, 0.35),
+                [1.0, 1.0, 1.0],
+            ),
+            CapKind::Combo => (
+                mix(self.strip_bg, self.strip_combo, 0.42),
+                mix(self.strip_bg, self.strip_combo, 0.22),
+                [1.0, 1.0, 1.0],
+            ),
+            CapKind::Text => (self.strip_bg, self.strip_bg, self.strip_fg),
+        };
+        if kind == CapKind::Text {
+            self.fill_round(
+                pixmap,
+                x,
+                y,
+                w,
+                h,
+                radius,
+                mix(self.strip_bg, [0.0; 3], 0.15),
+                0.88 * alpha,
+            );
+        } else {
+            if self.strip_depth {
+                self.fill_round(
+                    pixmap,
+                    x,
+                    y + lift * 1.6,
+                    w,
+                    h,
+                    radius,
+                    [0.0; 3],
+                    0.35 * alpha,
+                );
+                self.fill_round(
+                    pixmap,
+                    x,
+                    y + lift,
+                    w,
+                    h,
+                    radius,
+                    mix(bottom, [0.0; 3], 0.55),
+                    alpha,
+                );
+            }
+            self.fill_round_gradient(pixmap, x, y, w, h - lift, radius, top, bottom, alpha);
+        }
+        self.alpha = alpha;
+        self.text(pixmap, label, x, y, w, h - lift, size, ink, Anchor::Center);
+        self.alpha = 1.0;
     }
 
     fn pad(&self) -> f32 {
@@ -248,6 +434,59 @@ impl Renderer {
         }
     }
 
+    fn fill_round_gradient(
+        &self,
+        pixmap: &mut Pixmap,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        r: f32,
+        top: Rgb,
+        bottom: Rgb,
+        alpha: f32,
+    ) {
+        if w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        let r = r.min(w / 2.0).min(h / 2.0);
+        let mut pb = PathBuilder::new();
+        pb.move_to(x + r, y);
+        pb.line_to(x + w - r, y);
+        pb.quad_to(x + w, y, x + w, y + r);
+        pb.line_to(x + w, y + h - r);
+        pb.quad_to(x + w, y + h, x + w - r, y + h);
+        pb.line_to(x + r, y + h);
+        pb.quad_to(x, y + h, x, y + h - r);
+        pb.line_to(x, y + r);
+        pb.quad_to(x, y, x + r, y);
+        pb.close();
+        let Some(path) = pb.finish() else { return };
+        let color = |c: Rgb| Color::from_rgba(c[0], c[1], c[2], alpha).unwrap_or(Color::BLACK);
+        let Some(shader) = LinearGradient::new(
+            Point::from_xy(x, y),
+            Point::from_xy(x, y + h),
+            vec![
+                GradientStop::new(0.0, color(top)),
+                GradientStop::new(1.0, color(bottom)),
+            ],
+            SpreadMode::Pad,
+            Transform::identity(),
+        ) else {
+            return;
+        };
+        let mut paint = Paint::default();
+        paint.shader = shader;
+        paint.anti_alias = true;
+        pixmap.fill_path(
+            &path,
+            &paint,
+            FillRule::Winding,
+            Transform::identity(),
+            None,
+        );
+    }
+
     fn fill_round(
         &self,
         pixmap: &mut Pixmap,
@@ -328,10 +567,11 @@ impl Renderer {
             Anchor::BottomLeft => (x + pad, y + h - th - size * 0.05),
             Anchor::BottomRight => (x + w - tw - pad, y + h - th - size * 0.05),
         };
-        let color = TextColor::rgb(
+        let color = TextColor::rgba(
             (c[0] * 255.0) as u8,
             (c[1] * 255.0) as u8,
             (c[2] * 255.0) as u8,
+            (self.alpha * 255.0) as u8,
         );
         let (ox, oy) = (px.round() as i32, py.round() as i32);
         let (pw, ph) = (pixmap.width() as i32, pixmap.height() as i32);

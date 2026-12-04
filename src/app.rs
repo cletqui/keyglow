@@ -34,15 +34,16 @@ use smithay_client_toolkit::{
     },
     shm::{Shm, ShmHandler, slot::SlotPool},
 };
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use tiny_skia::Pixmap;
 
-use crate::config::{Config, Window};
+use crate::config::{Config, Mode as KeyMode, Window};
 use crate::keymap::Keymap;
 use crate::layout::Layout;
 use crate::render::Renderer;
+use crate::strip::Strip;
 
 struct App {
     registry_state: RegistryState,
@@ -51,6 +52,8 @@ struct App {
     pointer: Option<wl_pointer::WlPointer>,
     hovered: bool,
     dimmed: bool,
+    mode: KeyMode,
+    strip: Strip,
     shm: Shm,
     layer: Option<LayerSurface>,
     pool: SlotPool,
@@ -105,11 +108,20 @@ impl App {
         match value {
             1 => {
                 self.keymap.feed(code, true);
+                self.record(code);
                 self.held.insert(code);
                 self.released.remove(&code);
             }
+            2 => {
+                self.record(code);
+                self.dirty = true;
+                return;
+            }
             0 => {
                 self.keymap.feed(code, false);
+                if self.mode == KeyMode::Text {
+                    self.strip.release(code, Instant::now());
+                }
                 self.held.remove(&code);
                 self.released.insert(code, Instant::now());
             }
@@ -133,8 +145,18 @@ impl App {
         map
     }
 
+    fn record(&mut self, code: u16) {
+        if self.mode == KeyMode::Text {
+            self.strip
+                .press(&self.keymap, &self.held, code, Instant::now());
+        }
+    }
+
     fn fading(&self) -> bool {
         let now = Instant::now();
+        if self.mode == KeyMode::Text {
+            return self.strip.visible(now);
+        }
         self.released
             .values()
             .any(|at| now.duration_since(*at) < self.fade)
@@ -263,14 +285,24 @@ impl App {
         let fade = self.fade;
         self.released.retain(|_, at| now.duration_since(*at) < fade);
         let scale = self.scale.max(1);
-        let (lw, lh) = self.renderer.size(&self.layout);
+        let (lw, lh) = if self.mode == KeyMode::Text {
+            self.renderer.strip_dimensions()
+        } else {
+            self.renderer.size(&self.layout)
+        };
         let (pw, ph) = (lw * scale as u32, lh * scale as u32);
         let Some(mut pixmap) = Pixmap::new(pw, ph) else {
             return;
         };
-        let glow = self.glows();
-        self.renderer
-            .draw(&mut pixmap, scale as f32, &self.layout, &self.keymap, &glow);
+        if self.mode == KeyMode::Text {
+            self.strip.prune(now);
+            let items = self.strip.items(now);
+            self.renderer.draw_strip(&mut pixmap, scale as f32, &items);
+        } else {
+            let glow = self.glows();
+            self.renderer
+                .draw(&mut pixmap, scale as f32, &self.layout, &self.keymap, &glow);
+        }
         if self.hovered || self.dimmed {
             let k = self.win.dim_opacity.clamp(0.0, 1.0);
             for byte in pixmap.data_mut() {
@@ -488,7 +520,11 @@ pub fn run(cfg: Config, keymap: Keymap, layout: Layout) -> Result<()> {
     let shm = Shm::bind(&globals, &qh).context("wl_shm missing")?;
 
     let renderer = Renderer::new(&cfg);
-    let size = renderer.size(&layout);
+    let size = if cfg.mode == KeyMode::Text {
+        renderer.strip_dimensions()
+    } else {
+        renderer.size(&layout)
+    };
     let pool = SlotPool::new((size.0 * size.1 * 4 * 4) as usize, &shm).context("shm pool")?;
 
     let mut event_loop: EventLoop<'static, App> = EventLoop::try_new()?;
@@ -508,13 +544,23 @@ pub fn run(cfg: Config, keymap: Keymap, layout: Layout) -> Result<()> {
         pointer: None,
         hovered: false,
         dimmed: false,
+        mode: cfg.mode,
+        strip: new_strip(&cfg),
         shm,
         layer: None,
         pool,
         compositor,
         layer_shell,
         qh: qh.clone(),
-        win: cfg.window.clone(),
+        win: if cfg.mode == KeyMode::Text {
+            Window {
+                anchor: cfg.text.anchor.clone(),
+                margin: cfg.text.margin,
+                ..cfg.window.clone()
+            }
+        } else {
+            cfg.window.clone()
+        },
         size,
         current_output: None,
         wanted_output,
@@ -644,6 +690,37 @@ pub fn snapshot(
     hold: &[String],
 ) -> Result<()> {
     let mut renderer = Renderer::new(cfg);
+    if cfg.mode == KeyMode::Text {
+        let (w, h) = renderer.strip_dimensions();
+        let mut pixmap = Pixmap::new(w, h).ok_or_else(|| anyhow!("empty pixmap"))?;
+        let mut strip = new_strip(cfg);
+        let mut held: HashSet<u16> = HashSet::new();
+        let now = Instant::now();
+        for chord in tap {
+            let codes: Vec<u16> = chord.split('+').map(key_code).collect::<Result<_>>()?;
+            let Some((last, mods)) = codes.split_last() else {
+                continue;
+            };
+            for m in mods {
+                keymap.feed(*m, true);
+                strip.press(&keymap, &held, *m, now);
+                held.insert(*m);
+            }
+            keymap.feed(*last, true);
+            strip.press(&keymap, &held, *last, now);
+            keymap.feed(*last, false);
+            strip.release(*last, now);
+            for m in mods {
+                keymap.feed(*m, false);
+                strip.release(*m, now);
+                held.remove(m);
+            }
+        }
+        let items = strip.items(now + Duration::from_secs(1));
+        renderer.draw_strip(&mut pixmap, 1.0, &items);
+        pixmap.save_png(out)?;
+        return Ok(());
+    }
     let (w, h) = renderer.size(&layout);
     let mut pixmap = Pixmap::new(w, h).ok_or_else(|| anyhow!("empty pixmap"))?;
     for name in tap {
@@ -660,4 +737,14 @@ pub fn snapshot(
     renderer.draw(&mut pixmap, 1.0, &layout, &keymap, &glow);
     pixmap.save_png(out)?;
     Ok(())
+}
+
+fn new_strip(cfg: &Config) -> Strip {
+    Strip::new(
+        cfg.text.compose,
+        cfg.text.show == "shortcuts",
+        cfg.text.max_keys,
+        Duration::from_millis(cfg.text.timeout_ms),
+        Duration::from_millis(cfg.text.fade_ms.max(1)),
+    )
 }

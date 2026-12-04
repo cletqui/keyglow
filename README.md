@@ -18,6 +18,43 @@ Ergo-L at rest, with AltGr held, and after the dead key (★):
 ![altgr](docs/altgr.png)
 ![dead key](docs/dead-key.png)
 
+## Text mode
+
+`keyglow --mode text` (or `mode = "text"` in the config) shows the keys you type as a row of keycaps,
+like a streamer's key display, instead of the lit keyboard:
+
+![text mode](docs/text-mode.png)
+
+Typed characters are composed into one text pill (Backspace edits it, Enter or any special key ends
+it), shortcuts are drawn as separate caps (`Ctrl` `Shift` `T`), a modifier tapped alone shows up as a
+cap, repeats collapse into `⏎ ×3`, and everything slides in and fades out after `timeout_ms`. Keys are
+named by what the active layout produces, so dead keys and AltGr work.
+
+    mode = "text"
+
+    [text]
+    anchor = "bottom"
+    margin = 24
+    width = 960
+    size = 30.0
+    max_keys = 8
+    timeout_ms = 2000
+    fade_ms = 400
+    compose = true          # false: one cap per key
+    show = "all"            # "shortcuts": only show key combinations
+    depth = true            # false: flat caps
+    modifier = "#8ab4ff"
+    combo = "#80f294"
+
+One key can walk through the three states, off, keyboard, text, off:
+
+    Mod+Alt+K { spawn "keyglow" "--cycle"; }
+
+`--toggle` still starts or stops the mode that is configured, and asking for the other mode while one
+is running replaces it.
+
+The text mode shows everything you type, passwords included.
+
 ## Requirements
 
 - A Wayland compositor with `wlr-layer-shell` (niri, sway, Hyprland, river, KDE, ...).

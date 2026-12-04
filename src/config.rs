@@ -8,6 +8,54 @@ pub enum KeyboardKind {
     Iso,
 }
 
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    #[default]
+    Keyboard,
+    Text,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(default)]
+pub struct Text {
+    pub anchor: String,
+    pub margin: i32,
+    pub width: u32,
+    pub size: f32,
+    pub max_keys: usize,
+    pub timeout_ms: u64,
+    pub fade_ms: u64,
+    pub background: String,
+    pub text: String,
+    pub combo: String,
+    pub modifier: String,
+    pub compose: bool,
+    pub show: String,
+    pub depth: bool,
+}
+
+impl Default for Text {
+    fn default() -> Self {
+        Self {
+            anchor: "bottom".into(),
+            margin: 24,
+            width: 960,
+            size: 30.0,
+            max_keys: 8,
+            timeout_ms: 2000,
+            fade_ms: 400,
+            background: "#2b2e30".into(),
+            text: "#f5f5f5".into(),
+            combo: "#80f294".into(),
+            modifier: "#8ab4ff".into(),
+            compose: true,
+            show: "all".into(),
+            depth: true,
+        }
+    }
+}
+
 #[derive(Deserialize, Clone, Default, Debug)]
 #[serde(default)]
 pub struct Xkb {
@@ -113,6 +161,8 @@ pub struct KeyOverride {
 #[derive(Deserialize, Clone, Debug)]
 #[serde(default)]
 pub struct Config {
+    pub mode: Mode,
+    pub text: Text,
     pub keyboard: KeyboardKind,
     pub xkb: Xkb,
     pub window: Window,
@@ -124,6 +174,8 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            mode: Mode::Keyboard,
+            text: Text::default(),
             keyboard: KeyboardKind::Ansi,
             xkb: Xkb::default(),
             window: Window::default(),
@@ -203,6 +255,14 @@ mod tests {
             toml::from_str("[window]\ndim_opacity = 0.0\nhover_fade = true\n").unwrap();
         assert_eq!(cfg.window.dim_opacity, 0.0);
         assert!(cfg.window.hover_fade);
+    }
+
+    #[test]
+    fn text_mode_parses() {
+        let cfg: Config = toml::from_str("mode = \"text\"\n[text]\nmax_keys = 5\n").unwrap();
+        assert_eq!(cfg.mode, Mode::Text);
+        assert_eq!(cfg.text.max_keys, 5);
+        assert_eq!(cfg.text.timeout_ms, 2000);
     }
 
     #[test]
