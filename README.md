@@ -1,8 +1,13 @@
 # keyglow
 
-A transparent, click-through on-screen keyboard for Wayland that lights up the keys as you type and
-follows the real keyboard state (Shift, AltGr, dead keys, Caps Lock, layout switching). Made to learn
-alternative layouts such as Ergo-L, Bépo, Colemak or Dvorak.
+A transparent, click-through key display for Wayland with two modes, made to learn alternative
+layouts such as Ergo-L, Bépo, Colemak or Dvorak and to show your keystrokes when you stream or demo:
+
+- **keyboard**: an on-screen keyboard that lights up the keys as you type and follows the real
+  keyboard state (Shift, AltGr, dead keys, Caps Lock, layout switching).
+- **text**: a row of keycaps showing what you type, with composed text and shortcuts.
+
+One key can cycle off, keyboard, text (`keyglow --cycle`).
 
 - Reads the layout from **xkb**, so any layout xkb knows works with no extra definition.
 - Fingers are colored by physical position, the keys you use least stay neutral.
@@ -66,6 +71,8 @@ The text mode shows everything you type, passwords included.
     keyglow --layout fr --variant ergol
     keyglow --layout us --variant colemak --keyboard ansi
     keyglow --toggle          # stop the running instance, or start one
+    keyglow --cycle           # off, keyboard, text, off
+    keyglow --mode text       # the keystrokes display
 
 Everything can also live in `~/.config/keyglow/config.toml`, see `examples/config.toml`.
 Without `--layout`, xkb falls back to the `XKB_DEFAULT_*` environment variables, then to `us`.
@@ -129,6 +136,7 @@ Bind it to a key, for example in niri:
 
     keyglow --layout fr --variant ergol --hold KEY_RIGHTALT --snapshot altgr.png
     keyglow --layout fr --variant ergol --tap KEY_O --snapshot dead-key.png
+    keyglow --mode text --tap KEY_H,KEY_I,KEY_LEFTCTRL+KEY_C --snapshot keys.png
 
 Key names are evdev names, so they are the physical (QWERTY) positions.
 

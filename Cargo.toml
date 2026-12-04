@@ -2,7 +2,7 @@
 name = "keyglow"
 version = "0.1.0"
 edition = "2024"
-description = "Transparent on-screen keyboard overlay that lights up the keys you press, for learning alternative layouts"
+description = "Click-through Wayland key display: a lit on-screen keyboard and a typed-keys strip, driven by xkb"
 license = "MIT"
 
 [dependencies]
