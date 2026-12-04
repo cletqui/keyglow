@@ -1,0 +1,26 @@
+keyboard = "ansi"
+
+[xkb]
+layout = "fr,fr"
+variant = "ergol,azerty"
+options = "grp:alt_shift_toggle,caps:escape_shifted_capslock"
+
+[window]
+anchor = "bottom-right"
+margin = 8
+output = "focused"
+layer = "top"
+opacity = 1.0
+
+[style]
+unit = 46.0
+font = "sans-serif"
+fade_ms = 450
+home_keys = ["KEY_F", "KEY_J"]
+
+[legend]
+top_right_level = 2
+bottom_right_level = 4
+
+[keys.KEY_CAPSLOCK]
+caption = "Esc"
