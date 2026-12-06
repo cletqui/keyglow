@@ -502,7 +502,7 @@ fn keyboards() -> Vec<(PathBuf, Device)> {
         .collect()
 }
 
-pub fn run(cfg: Config, keymap: Keymap, layout: Layout) -> Result<()> {
+pub fn run(cfg: Config, keymap: Keymap, layout: Layout, config_path: PathBuf) -> Result<()> {
     let devices = keyboards();
     if devices.is_empty() {
         return Err(anyhow!(
@@ -624,6 +624,8 @@ pub fn run(cfg: Config, keymap: Keymap, layout: Layout) -> Result<()> {
         }
     }
 
+    watch_config(&handle, config_path)?;
+
     handle
         .insert_source(
             Signals::new(&[Signal::SIGUSR1]).map_err(|e| anyhow!("signals: {e}"))?,
@@ -672,6 +674,75 @@ pub fn run(cfg: Config, keymap: Keymap, layout: Layout) -> Result<()> {
         event_loop.dispatch(None, &mut app)?;
         app.refresh();
     }
+    Ok(())
+}
+
+fn reload(path: &std::path::Path, mode: KeyMode) {
+    if let Err(e) = Config::load(Some(path)) {
+        eprintln!("keyglow: config not reloaded: {e}");
+        return;
+    }
+    use std::os::unix::process::CommandExt;
+    let exe = std::env::current_exe().unwrap_or_default();
+    let exe = match exe.to_str().and_then(|s| s.strip_suffix(" (deleted)")) {
+        Some(clean) => PathBuf::from(clean),
+        None => exe,
+    };
+    let name = if mode == KeyMode::Text {
+        "text"
+    } else {
+        "keyboard"
+    };
+    let err = std::process::Command::new(exe)
+        .args(std::env::args_os().skip(1))
+        .env("KEYGLOW_RELOAD", name)
+        .exec();
+    eprintln!("keyglow: reload failed: {err}");
+}
+
+fn watch_config(handle: &LoopHandle<'static, App>, path: PathBuf) -> Result<()> {
+    let (Some(dir), Some(file)) = (path.parent(), path.file_name().map(|f| f.to_owned())) else {
+        return Ok(());
+    };
+    let Ok(inotify) = Inotify::init() else {
+        return Ok(());
+    };
+    let mask = WatchMask::CLOSE_WRITE | WatchMask::MOVED_TO | WatchMask::CREATE;
+    if inotify.watches().add(dir, mask).is_err() {
+        return Ok(());
+    }
+    let timers = handle.clone();
+    handle
+        .insert_source(
+            Generic::new(inotify, Interest::READ, Mode::Level),
+            move |_, ino, _: &mut App| {
+                let mut buf = [0u8; 1024];
+                let inotify = unsafe { ino.get_mut() };
+                let mut hit = false;
+                while let Ok(events) = inotify.read_events(&mut buf) {
+                    let mut any = false;
+                    for event in events {
+                        any = true;
+                        hit |= event.name == Some(file.as_os_str());
+                    }
+                    if !any {
+                        break;
+                    }
+                }
+                if hit {
+                    let path = path.clone();
+                    let _ = timers.insert_source(
+                        Timer::from_duration(Duration::from_millis(250)),
+                        move |_, _, app: &mut App| {
+                            reload(&path, app.mode);
+                            TimeoutAction::Drop
+                        },
+                    );
+                }
+                Ok(PostAction::Continue)
+            },
+        )
+        .map_err(|e| anyhow!("config watch: {e}"))?;
     Ok(())
 }
 

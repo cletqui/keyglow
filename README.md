@@ -79,6 +79,10 @@ Without `--layout`, xkb falls back to the `XKB_DEFAULT_*` environment variables,
 Several groups can be given (`--layout fr,fr --variant ergol,azerty`) and the overlay follows the
 group switching options such as `grp:alt_shift_toggle`.
 
+The config file is watched: saving it restarts the overlay in place with the new settings, in the
+mode that was running. A file that does not parse is ignored and reported on stderr, the running
+overlay stays as it is.
+
 ### Screens and fullscreen
 
 `output = "DP-3"` pins the overlay to one output, `output = "focused"` makes it follow the focused

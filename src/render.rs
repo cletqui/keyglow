@@ -2,6 +2,7 @@ use cosmic_text::{
     Attrs, Buffer, Color as TextColor, Family, FontSystem, Metrics, Shaping, SwashCache,
 };
 use std::collections::HashMap;
+use std::rc::Rc;
 use tiny_skia::{
     Color, FillRule, GradientStop, LinearGradient, Paint, PathBuilder, Pixmap, Point, SpreadMode,
     Transform,
@@ -13,6 +14,12 @@ use crate::layout::{KeyShape, Layout, Rect};
 use crate::strip::{CapKind, DrawItem};
 
 type Rgb = [f32; 3];
+
+struct Shaped {
+    width: f32,
+    rects: Vec<(i32, i32, u32, u32, u8)>,
+    ink: Option<(i32, i32)>,
+}
 
 fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
     [
@@ -34,6 +41,7 @@ pub struct Renderer {
     fonts: FontSystem,
     swash: SwashCache,
     family: String,
+    shaped: HashMap<(String, u32), Rc<Shaped>>,
     bg: Rgb,
     fingers: [Rgb; 5],
     neutral: Rgb,
@@ -68,6 +76,7 @@ impl Renderer {
             fonts: FontSystem::new(),
             swash: SwashCache::new(),
             family: s.font.clone(),
+            shaped: HashMap::new(),
             bg: parse_color(&s.background),
             fingers: [
                 parse_color(&s.pinky),
@@ -116,21 +125,54 @@ impl Renderer {
         (self.strip_width, (self.strip_size * 2.7).ceil() as u32)
     }
 
-    fn text_width(&mut self, text: &str, size: f32) -> f32 {
-        let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(size, size * 1.2));
-        buffer.set_size(None, None);
-        let family = match self.family.as_str() {
+    fn family(&self) -> Family<'_> {
+        match self.family.as_str() {
             "sans-serif" => Family::SansSerif,
             "serif" => Family::Serif,
             "monospace" => Family::Monospace,
             name => Family::Name(name),
-        };
-        buffer.set_text(text, &Attrs::new().family(family), Shaping::Advanced, None);
+        }
+    }
+
+    fn shape(&mut self, text: &str, size: f32) -> Rc<Shaped> {
+        let key = (text.to_string(), size.to_bits());
+        if let Some(hit) = self.shaped.get(&key) {
+            return hit.clone();
+        }
+        if self.shaped.len() > 4096 {
+            self.shaped.clear();
+        }
+        let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(size, size * 1.2));
+        buffer.set_size(None, None);
+        let attrs = Attrs::new().family(self.family());
+        buffer.set_text(text, &attrs, Shaping::Advanced, None);
         buffer.shape_until_scroll(&mut self.fonts, false);
-        buffer
+        let width = buffer
             .layout_runs()
             .map(|r| r.line_w)
-            .fold(0.0_f32, f32::max)
+            .fold(0.0_f32, f32::max);
+        let mut rects = Vec::new();
+        buffer.draw(
+            &mut self.fonts,
+            &mut self.swash,
+            TextColor::rgb(0, 0, 0),
+            |gx, gy, gw, gh, col| {
+                if col.a() != 0 {
+                    rects.push((gx, gy, gw, gh, col.a()));
+                }
+            },
+        );
+        let ink = rects
+            .iter()
+            .map(|r| (r.0, r.0 + r.2 as i32))
+            .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)));
+        let shaped = Rc::new(Shaped { width, rects, ink });
+        self.shaped.insert(key, shaped.clone());
+        shaped
+    }
+
+    fn text_width(&mut self, text: &str, size: f32) -> f32 {
+        self.shape(text, size).width
     }
 
     pub fn draw_strip(&mut self, pixmap: &mut Pixmap, scale: f32, items: &[DrawItem]) {
@@ -530,38 +572,11 @@ impl Renderer {
         if text.is_empty() {
             return;
         }
-        let metrics = Metrics::new(size, size * 1.2);
-        let mut buffer = Buffer::new(&mut self.fonts, metrics);
-        buffer.set_size(None, None);
-        let family = match self.family.as_str() {
-            "sans-serif" => Family::SansSerif,
-            "serif" => Family::Serif,
-            "monospace" => Family::Monospace,
-            name => Family::Name(name),
-        };
-        buffer.set_text(text, &Attrs::new().family(family), Shaping::Advanced, None);
-        buffer.shape_until_scroll(&mut self.fonts, false);
-        let tw = buffer
-            .layout_runs()
-            .map(|r| r.line_w)
-            .fold(0.0_f32, f32::max);
+        let shaped = self.shape(text, size);
+        let tw = shaped.width;
         let th = size * 1.2;
         let pad = size * 0.28;
-        let mut rects: Vec<(i32, i32, u32, u32, u8)> = Vec::new();
-        buffer.draw(
-            &mut self.fonts,
-            &mut self.swash,
-            TextColor::rgb(0, 0, 0),
-            |gx, gy, gw, gh, col| {
-                if col.a() != 0 {
-                    rects.push((gx, gy, gw, gh, col.a()));
-                }
-            },
-        );
-        let ink = rects
-            .iter()
-            .map(|r| (r.0, r.0 + r.2 as i32))
-            .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)));
+        let ink = shaped.ink;
         let cx = match ink {
             Some((lo, hi)) => x + (w - (hi - lo) as f32) / 2.0 - lo as f32,
             None => x + (w - tw) / 2.0,
@@ -580,7 +595,7 @@ impl Renderer {
         let (ox, oy) = (px.round() as i32, py.round() as i32);
         let (pw, ph) = (pixmap.width() as i32, pixmap.height() as i32);
         let data = pixmap.data_mut();
-        for (gx, gy, gw, gh, ga) in rects {
+        for &(gx, gy, gw, gh, ga) in &shaped.rects {
             let a = (ga as u32 * (self.alpha * 255.0) as u32) / 255;
             let inv = 255 - a;
             for yy in gy..gy + gh as i32 {

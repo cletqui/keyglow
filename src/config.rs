@@ -197,8 +197,8 @@ pub fn parse_color(hex: &str) -> [f32; 3] {
 }
 
 impl Config {
-    pub fn load(path: Option<&std::path::Path>) -> anyhow::Result<Config> {
-        let path = match path {
+    pub fn path(explicit: Option<&std::path::Path>) -> std::path::PathBuf {
+        match explicit {
             Some(p) => p.to_path_buf(),
             None => {
                 let base = std::env::var_os("XDG_CONFIG_HOME")
@@ -210,7 +210,11 @@ impl Config {
                     .unwrap_or_default();
                 base.join("keyglow/config.toml")
             }
-        };
+        }
+    }
+
+    pub fn load(path: Option<&std::path::Path>) -> anyhow::Result<Config> {
+        let path = Self::path(path);
         match std::fs::read_to_string(&path) {
             Ok(text) => Ok(toml::from_str(&text)?),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),

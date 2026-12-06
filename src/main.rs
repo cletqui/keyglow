@@ -175,7 +175,13 @@ fn single_instance(toggle: bool, dim: bool, mode: Mode) -> Result<Option<File>> 
 }
 
 fn main() -> Result<()> {
-    let cli = Cli::parse();
+    let mut cli = Cli::parse();
+    let reloaded = std::env::var("KEYGLOW_RELOAD").ok();
+    if reloaded.is_some() {
+        cli.toggle = false;
+        cli.dim = false;
+        cli.cycle = false;
+    }
 
     let mut cfg = Config::load(cli.config.as_deref())?;
     if let Some(v) = cli.layout {
@@ -215,6 +221,10 @@ fn main() -> Result<()> {
         cfg.style.unit = v;
     }
 
+    if let Some(m) = reloaded.as_deref() {
+        cfg.mode = if m == "text" { Mode::Text } else { Mode::Keyboard };
+    }
+
     let mut toggle = cli.toggle;
     if cli.cycle {
         toggle = true;
@@ -241,5 +251,5 @@ fn main() -> Result<()> {
         return app::snapshot(&cfg, keymap, layout, &out, &cli.tap, &cli.hold);
     }
 
-    app::run(cfg, keymap, layout)
+    app::run(cfg, keymap, layout, Config::path(cli.config.as_deref()))
 }
