@@ -32,7 +32,7 @@ like a streamer's key display, instead of the lit keyboard:
 
 Typed characters are composed into one text pill (Backspace edits it, Enter or any special key ends
 it), shortcuts are drawn as separate caps (`Ctrl` `Shift` `T`), a modifier tapped alone shows up as a
-cap, repeats collapse into `⏎ ×3`, and everything slides in and fades out after `timeout_ms`. Keys are
+cap, repeats collapse into `⮐ ×3`, and everything slides in and fades out after `timeout_ms`. Keys are
 named by what the active layout produces, so dead keys and AltGr work.
 
     mode = "text"

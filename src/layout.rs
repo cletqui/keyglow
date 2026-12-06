@@ -114,17 +114,17 @@ pub fn build(kind: KeyboardKind) -> Layout {
     match kind {
         KeyboardKind::Ansi => {
             r1.push((43, 1.5, None));
-            r2.push((28, 2.25, Some("⏎")));
-            r3.push((42, 2.25, Some("⇧")));
+            r2.push((28, 2.25, Some("⮐")));
+            r3.push((42, 2.25, Some("⬆")));
         }
         KeyboardKind::Iso => {
             r2.push((43, 1.0, None));
-            r3.push((42, 1.25, Some("⇧")));
+            r3.push((42, 1.25, Some("⬆")));
             r3.push((86, 1.0, None));
         }
     }
     r3.extend(plain(44..=53));
-    r3.push((54, 2.75, Some("⇧")));
+    r3.push((54, 2.75, Some("⬆")));
 
     push_row(&mut keys, 1.0, &r1);
     push_row(&mut keys, 2.0, &r2);
@@ -147,7 +147,7 @@ pub fn build(kind: KeyboardKind) -> Layout {
                     h: 1.0,
                 },
             ],
-            caption: Some("⏎".into()),
+            caption: Some("⮐".into()),
             finger: None,
             labelled: false,
         });

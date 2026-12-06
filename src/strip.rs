@@ -48,15 +48,15 @@ fn special(code: u16) -> Option<&'static str> {
         1 => "Esc",
         14 => "⬅",
         15 => "⇥",
-        28 | 96 => "⏎",
+        28 | 96 => "⮐",
         57 => "␣",
         102 => "Home",
-        103 => "⬆",
+        103 => "▲",
         104 => "PgUp",
-        105 => "⬅",
-        106 => "➡",
+        105 => "◀",
+        106 => "▶",
         107 => "End",
-        108 => "⬇",
+        108 => "▼",
         109 => "PgDn",
         110 => "Ins",
         111 => "Del",
@@ -399,7 +399,7 @@ mod tests {
         tap(&mut s, &km, &none, 30, now);
         tap(&mut s, &km, &none, 28, now);
         tap(&mut s, &km, &none, 48, now);
-        assert_eq!(texts(&s), vec!["a", "⏎", "b"]);
+        assert_eq!(texts(&s), vec!["a", "⮐", "b"]);
     }
 
     #[test]
@@ -447,7 +447,7 @@ mod tests {
         tap(&mut s, &km, &none, 28, now);
         tap(&mut s, &km, &none, 28, now);
         assert_eq!(s.tokens.len(), 1);
-        assert_eq!(s.items(now)[0].parts[0].0, "⏎ ×2");
+        assert_eq!(s.items(now)[0].parts[0].0, "⮐ ×2");
     }
 
     #[test]
