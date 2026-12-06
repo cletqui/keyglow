@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2024"
 description = "Click-through Wayland key display: a lit on-screen keyboard and a typed-keys strip, driven by xkb"
 license = "MIT"
+repository = "https://github.com/cletqui/keyglow"
+readme = "README.md"
+keywords = ["wayland", "keyboard", "overlay", "xkb", "screencast"]
+categories = ["command-line-utilities"]
 
 [dependencies]
 anyhow = "1"
