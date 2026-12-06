@@ -102,29 +102,29 @@ pub fn build(kind: KeyboardKind) -> Layout {
 
     let mut r0: Vec<Item> = vec![(41, 1.0, None)];
     r0.extend(plain(2..=13));
-    r0.push((14, 2.0, Some("Bksp")));
+    r0.push((14, 2.0, Some("⬅")));
     push_row(&mut keys, 0.0, &r0);
 
-    let mut r1: Vec<Item> = vec![(15, 1.5, Some("Tab"))];
+    let mut r1: Vec<Item> = vec![(15, 1.5, Some("⇥"))];
     r1.extend(plain(16..=27));
-    let mut r2: Vec<Item> = vec![(58, 1.75, Some("Caps"))];
+    let mut r2: Vec<Item> = vec![(58, 1.75, Some("🔒"))];
     r2.extend(plain(30..=40));
     let mut r3: Vec<Item> = Vec::new();
 
     match kind {
         KeyboardKind::Ansi => {
             r1.push((43, 1.5, None));
-            r2.push((28, 2.25, Some("Enter")));
-            r3.push((42, 2.25, Some("Shift")));
+            r2.push((28, 2.25, Some("⏎")));
+            r3.push((42, 2.25, Some("⇧")));
         }
         KeyboardKind::Iso => {
             r2.push((43, 1.0, None));
-            r3.push((42, 1.25, Some("Shift")));
+            r3.push((42, 1.25, Some("⇧")));
             r3.push((86, 1.0, None));
         }
     }
     r3.extend(plain(44..=53));
-    r3.push((54, 2.75, Some("Shift")));
+    r3.push((54, 2.75, Some("⇧")));
 
     push_row(&mut keys, 1.0, &r1);
     push_row(&mut keys, 2.0, &r2);
@@ -147,7 +147,7 @@ pub fn build(kind: KeyboardKind) -> Layout {
                     h: 1.0,
                 },
             ],
-            caption: Some("Enter".into()),
+            caption: Some("⏎".into()),
             finger: None,
             labelled: false,
         });
@@ -160,7 +160,7 @@ pub fn build(kind: KeyboardKind) -> Layout {
         (57, 6.25, None),
         (100, 1.25, Some("AltGr")),
         (126, 1.25, Some("Super")),
-        (127, 1.25, Some("Menu")),
+        (127, 1.25, Some("☰")),
         (97, 1.25, Some("Ctrl")),
     ];
     push_row(&mut keys, 4.0, &r4);

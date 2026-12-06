@@ -407,7 +407,8 @@ impl Renderer {
         );
 
         if let Some(caption) = &key.caption {
-            self.text(pixmap, caption, x, y, w, h, u * 0.26, ink, Anchor::Center);
+            let size = if caption.chars().count() == 1 { 0.30 } else { 0.26 };
+            self.text(pixmap, caption, x, y, w, h, u * size, ink, Anchor::Center);
             return;
         }
         if !key.labelled {

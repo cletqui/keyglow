@@ -46,17 +46,17 @@ const SPACE: u16 = 57;
 fn special(code: u16) -> Option<&'static str> {
     Some(match code {
         1 => "Esc",
-        14 => "⌫",
+        14 => "⬅",
         15 => "⇥",
         28 | 96 => "⏎",
         57 => "␣",
         102 => "Home",
-        103 => "↑",
+        103 => "⬆",
         104 => "PgUp",
-        105 => "←",
-        106 => "→",
+        105 => "⬅",
+        106 => "➡",
         107 => "End",
-        108 => "↓",
+        108 => "⬇",
         109 => "PgDn",
         110 => "Ins",
         111 => "Del",
@@ -388,7 +388,7 @@ mod tests {
         tap(&mut s, &km, &none, BACKSPACE, now);
         assert!(s.tokens.is_empty());
         tap(&mut s, &km, &none, BACKSPACE, now);
-        assert_eq!(texts(&s), vec!["⌫"]);
+        assert_eq!(texts(&s), vec!["⬅"]);
     }
 
     #[test]
