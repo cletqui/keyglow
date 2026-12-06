@@ -407,7 +407,11 @@ impl Renderer {
         );
 
         if let Some(caption) = &key.caption {
-            let size = if caption.chars().count() == 1 { 0.30 } else { 0.26 };
+            let size = match caption.as_str() {
+                "⮐" => 0.40,
+                c if c.chars().count() == 1 => 0.30,
+                _ => 0.26,
+            };
             self.text(pixmap, caption, x, y, w, h, u * size, ink, Anchor::Center);
             return;
         }
