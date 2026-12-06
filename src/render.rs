@@ -25,10 +25,8 @@ fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
 #[derive(Clone, Copy)]
 enum Anchor {
     Center,
-    MidLeft,
     TopLeft,
     TopRight,
-    BottomLeft,
     BottomRight,
 }
 
@@ -391,20 +389,10 @@ impl Renderer {
 
         if base_view {
             if letter {
-                self.text(pixmap, &current, x, y, w, h, u * 0.45, ink, Anchor::MidLeft);
+                self.text(pixmap, &current, x, y - u * 0.05, w, h, u * 0.40, ink, Anchor::Center);
             } else {
-                self.text(pixmap, &base1, x, y, w, h, u * 0.35, ink, Anchor::TopLeft);
-                self.text(
-                    pixmap,
-                    &base0,
-                    x,
-                    y,
-                    w,
-                    h,
-                    u * 0.35,
-                    ink,
-                    Anchor::BottomLeft,
-                );
+                self.text(pixmap, &base1, x, y, w, h, u * 0.26, faint, Anchor::TopLeft);
+                self.text(pixmap, &base0, x, y - u * 0.05, w, h, u * 0.40, ink, Anchor::Center);
             }
             if let Some(l) = self.top_right {
                 let s = keymap.level(key.code, l);
@@ -419,7 +407,7 @@ impl Renderer {
                     y,
                     w,
                     h,
-                    u * 0.33,
+                    u * 0.28,
                     accent,
                     Anchor::BottomRight,
                 );
@@ -559,47 +547,55 @@ impl Renderer {
             .fold(0.0_f32, f32::max);
         let th = size * 1.2;
         let pad = size * 0.28;
+        let mut rects: Vec<(i32, i32, u32, u32, u8)> = Vec::new();
+        buffer.draw(
+            &mut self.fonts,
+            &mut self.swash,
+            TextColor::rgb(0, 0, 0),
+            |gx, gy, gw, gh, col| {
+                if col.a() != 0 {
+                    rects.push((gx, gy, gw, gh, col.a()));
+                }
+            },
+        );
+        let ink = rects
+            .iter()
+            .map(|r| (r.0, r.0 + r.2 as i32))
+            .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)));
+        let cx = match ink {
+            Some((lo, hi)) => x + (w - (hi - lo) as f32) / 2.0 - lo as f32,
+            None => x + (w - tw) / 2.0,
+        };
         let (px, py) = match anchor {
-            Anchor::Center => (x + (w - tw) / 2.0, y + (h - th) / 2.0),
-            Anchor::MidLeft => (x + pad * 1.4, y + (h - th) / 2.0),
+            Anchor::Center => (cx, y + (h - th) / 2.0),
             Anchor::TopLeft => (x + pad, y + size * 0.05),
             Anchor::TopRight => (x + w - tw - pad, y + size * 0.05),
-            Anchor::BottomLeft => (x + pad, y + h - th - size * 0.05),
             Anchor::BottomRight => (x + w - tw - pad, y + h - th - size * 0.05),
         };
-        let color = TextColor::rgba(
-            (c[0] * 255.0) as u8,
-            (c[1] * 255.0) as u8,
-            (c[2] * 255.0) as u8,
-            (self.alpha * 255.0) as u8,
+        let (cr, cg, cb) = (
+            (c[0] * 255.0) as u32,
+            (c[1] * 255.0) as u32,
+            (c[2] * 255.0) as u32,
         );
         let (ox, oy) = (px.round() as i32, py.round() as i32);
         let (pw, ph) = (pixmap.width() as i32, pixmap.height() as i32);
         let data = pixmap.data_mut();
-        buffer.draw(
-            &mut self.fonts,
-            &mut self.swash,
-            color,
-            |gx, gy, gw, gh, col| {
-                let a = col.a() as u32;
-                if a == 0 {
-                    return;
-                }
-                for yy in gy..gy + gh as i32 {
-                    for xx in gx..gx + gw as i32 {
-                        let (tx, ty) = (xx + ox, yy + oy);
-                        if tx < 0 || ty < 0 || tx >= pw || ty >= ph {
-                            continue;
-                        }
-                        let i = ((ty * pw + tx) * 4) as usize;
-                        let inv = 255 - a;
-                        data[i] = ((col.r() as u32 * a + data[i] as u32 * inv) / 255) as u8;
-                        data[i + 1] = ((col.g() as u32 * a + data[i + 1] as u32 * inv) / 255) as u8;
-                        data[i + 2] = ((col.b() as u32 * a + data[i + 2] as u32 * inv) / 255) as u8;
-                        data[i + 3] = (a + data[i + 3] as u32 * inv / 255) as u8;
+        for (gx, gy, gw, gh, ga) in rects {
+            let a = (ga as u32 * (self.alpha * 255.0) as u32) / 255;
+            let inv = 255 - a;
+            for yy in gy..gy + gh as i32 {
+                for xx in gx..gx + gw as i32 {
+                    let (tx, ty) = (xx + ox, yy + oy);
+                    if tx < 0 || ty < 0 || tx >= pw || ty >= ph {
+                        continue;
                     }
+                    let i = ((ty * pw + tx) * 4) as usize;
+                    data[i] = ((cr * a + data[i] as u32 * inv) / 255) as u8;
+                    data[i + 1] = ((cg * a + data[i + 1] as u32 * inv) / 255) as u8;
+                    data[i + 2] = ((cb * a + data[i + 2] as u32 * inv) / 255) as u8;
+                    data[i + 3] = (a + data[i + 3] as u32 * inv / 255) as u8;
                 }
-            },
-        );
+            }
+        }
     }
 }
