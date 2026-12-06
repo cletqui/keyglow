@@ -759,11 +759,13 @@ pub fn snapshot(
     out: &std::path::Path,
     tap: &[String],
     hold: &[String],
+    scale: u32,
 ) -> Result<()> {
     let mut renderer = Renderer::new(cfg);
     if cfg.mode == KeyMode::Text {
         let (w, h) = renderer.strip_dimensions();
-        let mut pixmap = Pixmap::new(w, h).ok_or_else(|| anyhow!("empty pixmap"))?;
+        let mut pixmap =
+            Pixmap::new(w * scale, h * scale).ok_or_else(|| anyhow!("empty pixmap"))?;
         let mut strip = new_strip(cfg);
         let mut held: HashSet<u16> = HashSet::new();
         let now = Instant::now();
@@ -788,12 +790,13 @@ pub fn snapshot(
             }
         }
         let items = strip.items(now + Duration::from_secs(1));
-        renderer.draw_strip(&mut pixmap, 1.0, &items);
+        renderer.draw_strip(&mut pixmap, scale as f32, &items);
         pixmap.save_png(out)?;
         return Ok(());
     }
     let (w, h) = renderer.size(&layout);
-    let mut pixmap = Pixmap::new(w, h).ok_or_else(|| anyhow!("empty pixmap"))?;
+    let mut pixmap =
+            Pixmap::new(w * scale, h * scale).ok_or_else(|| anyhow!("empty pixmap"))?;
     for name in tap {
         let code = key_code(name)?;
         keymap.feed(code, true);
@@ -805,7 +808,7 @@ pub fn snapshot(
         keymap.feed(code, true);
         glow.insert(code, 1.0);
     }
-    renderer.draw(&mut pixmap, 1.0, &layout, &keymap, &glow);
+    renderer.draw(&mut pixmap, scale as f32, &layout, &keymap, &glow);
     pixmap.save_png(out)?;
     Ok(())
 }

@@ -140,6 +140,7 @@ Bind it to a key, for example in niri:
 
     keyglow --layout fr --variant ergol --hold KEY_RIGHTALT --snapshot altgr.png
     keyglow --layout fr --variant ergol --tap KEY_O --snapshot dead-key.png
+    keyglow --layout fr --variant ergol --scale 2 --snapshot idle@2x.png
     keyglow --mode text --tap KEY_H,KEY_I,KEY_LEFTCTRL+KEY_C --snapshot keys.png
 
 Key names are evdev names, so they are the physical (QWERTY) positions.

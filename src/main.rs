@@ -72,6 +72,12 @@ struct Cli {
         help = "With --snapshot: keys held down, e.g. KEY_RIGHTALT"
     )]
     hold: Vec<String>,
+    #[arg(
+        long,
+        default_value_t = 1,
+        help = "With --snapshot: integer output scale to render at"
+    )]
+    scale: u32,
 }
 
 #[derive(clap::ValueEnum, Clone, Copy)]
@@ -248,7 +254,7 @@ fn main() -> Result<()> {
     layout.apply_overrides(&cfg.keys);
 
     if let Some(out) = cli.snapshot {
-        return app::snapshot(&cfg, keymap, layout, &out, &cli.tap, &cli.hold);
+        return app::snapshot(&cfg, keymap, layout, &out, &cli.tap, &cli.hold, cli.scale.max(1));
     }
 
     app::run(cfg, keymap, layout, Config::path(cli.config.as_deref()))
