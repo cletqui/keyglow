@@ -107,8 +107,8 @@ impl App {
     fn on_key(&mut self, code: u16, value: i32) {
         match value {
             1 => {
-                self.keymap.feed(code, true);
                 self.record(code);
+                self.keymap.feed(code, true);
                 self.held.insert(code);
                 self.released.remove(&code);
             }
@@ -775,12 +775,12 @@ pub fn snapshot(
                 continue;
             };
             for m in mods {
-                keymap.feed(*m, true);
                 strip.press(&keymap, &held, *m, now);
+                keymap.feed(*m, true);
                 held.insert(*m);
             }
-            keymap.feed(*last, true);
             strip.press(&keymap, &held, *last, now);
+            keymap.feed(*last, true);
             keymap.feed(*last, false);
             strip.release(*last, now);
             for m in mods {
