@@ -43,7 +43,7 @@ use crate::config::{Config, Mode as KeyMode, Window};
 use crate::keymap::Keymap;
 use crate::layout::Layout;
 use crate::render::Renderer;
-use crate::strip::Strip;
+use crate::strip::{MEDIA, Strip};
 
 struct App {
     registry_state: RegistryState,
@@ -270,7 +270,7 @@ impl App {
     }
 
     fn scan(&mut self) {
-        for (path, device) in keyboards() {
+        for (path, device) in keyboards(self.mode == KeyMode::Text) {
             if !self.opened.contains(&path) {
                 let _ = self.attach(path, device);
             }
@@ -489,21 +489,22 @@ impl ProvidesRegistryState for App {
 
 smithay_client_toolkit::delegate_dispatch2!(App);
 
-fn keyboards() -> Vec<(PathBuf, Device)> {
+fn keyboards(media: bool) -> Vec<(PathBuf, Device)> {
     evdev::enumerate()
         .filter(|(_, d)| {
             d.supported_events().contains(EventType::KEY)
                 && d.supported_keys().is_some_and(|k| {
-                    k.contains(KeyCode::KEY_A)
+                    (k.contains(KeyCode::KEY_A)
                         && k.contains(KeyCode::KEY_SPACE)
-                        && k.contains(KeyCode::KEY_ENTER)
+                        && k.contains(KeyCode::KEY_ENTER))
+                        || (media && MEDIA.iter().any(|&c| k.contains(KeyCode::new(c))))
                 })
         })
         .collect()
 }
 
 pub fn run(cfg: Config, keymap: Keymap, layout: Layout, config_path: PathBuf) -> Result<()> {
-    let devices = keyboards();
+    let devices = keyboards(cfg.mode == KeyMode::Text);
     if devices.is_empty() {
         return Err(anyhow!(
             "no readable keyboard in /dev/input (are you in the `input` group?)"

@@ -70,6 +70,8 @@ The lit keyboard is the main block only. Arrow keys are opt-in:
 
 `fn_key = true` (top level) adds an Fn cap after the left Ctrl. Most keyboards handle Fn in firmware and never send it, so it only lights up if yours does.
 
+Media and brightness keys only show in text mode, as `Vol+`, `Vol-`, `Mute`, `MicMute`, `Play`, `Stop`, `Next`, `Prev`, `Bright+` and `Bright-`, also restyled through `[text.symbols]`.
+
 Arrow captions are `◀ ▼ ▶ ▲` and can be restyled through `[text.symbols]`.
 
 One key can walk through the three states, off, keyboard, text, off:

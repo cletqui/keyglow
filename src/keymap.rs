@@ -142,6 +142,11 @@ impl Keymap {
         self.sym_label(sym)
     }
 
+    pub fn is_escape(&self, code: u16) -> bool {
+        let sym = unsafe { (self.xkb.xkb_state_key_get_one_sym)(self.state, Self::keycode(code)) };
+        sym != 0 && self.sym_name(sym) == "Escape"
+    }
+
     fn group_of(&self, code: u16) -> u32 {
         let g = unsafe { (self.xkb.xkb_state_key_get_layout)(self.state, Self::keycode(code)) };
         if g == u32::MAX { 0 } else { g }

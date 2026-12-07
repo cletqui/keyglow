@@ -44,6 +44,8 @@ const SUPER: [u16; 2] = [125, 126];
 const MODIFIERS: [u16; 9] = [42, 54, 29, 97, 56, 100, 125, 126, 58];
 const BACKSPACE: u16 = 14;
 const SPACE: u16 = 57;
+const CAPSLOCK: u16 = 58;
+pub const MEDIA: [u16; 10] = [113, 114, 115, 163, 164, 165, 166, 224, 225, 248];
 
 fn special(code: u16) -> Option<&'static str> {
     Some(match code {
@@ -77,6 +79,16 @@ fn special(code: u16) -> Option<&'static str> {
         68 => "F10",
         87 => "F11",
         88 => "F12",
+        113 => "Mute",
+        114 => "Vol-",
+        115 => "Vol+",
+        163 => "Next",
+        164 => "Play",
+        165 => "Prev",
+        166 => "Stop",
+        224 => "Bright-",
+        225 => "Bright+",
+        248 => "MicMute",
         _ => return None,
     })
 }
@@ -173,7 +185,8 @@ impl Strip {
     }
 
     pub fn press(&mut self, keymap: &Keymap, held: &HashSet<u16>, code: u16, now: Instant) {
-        if is_modifier(code) {
+        let escape = code == CAPSLOCK && keymap.is_escape(code);
+        if is_modifier(code) && !escape {
             self.mods_used.insert(code, false);
             return;
         }
@@ -183,7 +196,11 @@ impl Strip {
         if keymap.is_latch_key(code) {
             return;
         }
-        let base = base_label(keymap, code);
+        let base = if escape {
+            "Esc".to_string()
+        } else {
+            base_label(keymap, code)
+        };
         if let Some(mods) = combo_modifiers(held) {
             let mut label = base;
             if label.chars().count() == 1 {
@@ -200,7 +217,8 @@ impl Strip {
         if self.shortcuts_only {
             return;
         }
-        let printable = special(code).is_none() || code == SPACE;
+        let printable =
+            code == SPACE || (special(code).is_none() && !keymap.current(code).is_empty());
         if self.compose && printable {
             let ch = if code == SPACE { " ".to_string() } else { base };
             self.append_text(&ch, now);
@@ -418,6 +436,32 @@ mod tests {
         let (now, none) = (Instant::now(), HashSet::new());
         tap(&mut s, &km, &none, 28, now);
         assert_eq!(s.items(now)[0].parts[0].0, "X");
+    }
+
+    #[test]
+    fn media_keys_get_their_own_cap() {
+        let Some(km) = us() else { return };
+        let mut s = strip(true, false);
+        let (now, none) = (Instant::now(), HashSet::new());
+        tap(&mut s, &km, &none, 30, now);
+        tap(&mut s, &km, &none, 115, now);
+        tap(&mut s, &km, &none, 30, now);
+        assert_eq!(texts(&s), vec!["a", "Vol+", "a"]);
+    }
+
+    #[test]
+    fn caps_remapped_to_escape_shows_esc() {
+        let Ok(km) = Keymap::new(&Xkb {
+            layout: Some("us".into()),
+            options: Some("caps:escape".into()),
+            ..Xkb::default()
+        }) else {
+            return;
+        };
+        let mut s = strip(true, false);
+        let (now, none) = (Instant::now(), HashSet::new());
+        tap(&mut s, &km, &none, CAPSLOCK, now);
+        assert_eq!(texts(&s), vec!["Esc"]);
     }
 
     #[test]
