@@ -30,6 +30,8 @@ pub struct Strip {
     mods_used: HashMap<u16, bool>,
     compose: bool,
     shortcuts_only: bool,
+    space: String,
+    symbols: HashMap<String, String>,
     max_keys: usize,
     timeout: Duration,
     fade: Duration,
@@ -147,6 +149,8 @@ impl Strip {
     pub fn new(
         compose: bool,
         shortcuts_only: bool,
+        space: String,
+        symbols: HashMap<String, String>,
         max_keys: usize,
         timeout: Duration,
         fade: Duration,
@@ -156,6 +160,8 @@ impl Strip {
             mods_used: HashMap::new(),
             compose,
             shortcuts_only,
+            space,
+            symbols,
             max_keys: max_keys.max(1),
             timeout,
             fade,
@@ -295,6 +301,13 @@ impl Strip {
             .iter()
             .map(|t| {
                 let mut parts = t.parts.clone();
+                for (label, kind) in parts.iter_mut() {
+                    if matches!(kind, CapKind::Text) {
+                        *label = label.replace(' ', &self.space);
+                    } else if let Some(symbol) = self.symbols.get(label.as_str()) {
+                        *label = symbol.clone();
+                    }
+                }
                 if t.count > 1 {
                     if let Some(last) = parts.last_mut() {
                         last.0 = format!("{} ×{}", last.0, t.count);
@@ -340,6 +353,8 @@ mod tests {
         Strip::new(
             compose,
             shortcuts,
+            "␣".into(),
+            HashMap::new(),
             8,
             Duration::from_secs(2),
             Duration::from_secs(1),
@@ -374,6 +389,35 @@ mod tests {
         tap(&mut s, &km, &none, 57, now);
         tap(&mut s, &km, &none, 17, now);
         assert_eq!(texts(&s), vec!["hello w"]);
+    }
+
+    #[test]
+    fn space_is_drawn_with_the_configured_symbol() {
+        let Some(km) = us() else { return };
+        let mut s = strip(true, false);
+        let (now, none) = (Instant::now(), HashSet::new());
+        tap(&mut s, &km, &none, 35, now);
+        tap(&mut s, &km, &none, 57, now);
+        tap(&mut s, &km, &none, 23, now);
+        assert_eq!(s.items(now)[0].parts[0].0, "h␣i");
+    }
+
+    #[test]
+    fn symbols_replace_cap_labels() {
+        let Some(km) = us() else { return };
+        let symbols = HashMap::from([("⮐".to_string(), "X".to_string())]);
+        let mut s = Strip::new(
+            true,
+            false,
+            "␣".into(),
+            symbols,
+            8,
+            Duration::from_secs(2),
+            Duration::from_secs(1),
+        );
+        let (now, none) = (Instant::now(), HashSet::new());
+        tap(&mut s, &km, &none, 28, now);
+        assert_eq!(s.items(now)[0].parts[0].0, "X");
     }
 
     #[test]

@@ -9,6 +9,41 @@ pub enum KeyboardKind {
 }
 
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum ArrowStyle {
+    #[default]
+    None,
+    InvertedT,
+    Stacked,
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ArrowPlacement {
+    #[default]
+    Under,
+    Side,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(default)]
+pub struct Arrows {
+    pub style: ArrowStyle,
+    pub placement: ArrowPlacement,
+    pub gap: f32,
+}
+
+impl Default for Arrows {
+    fn default() -> Self {
+        Self {
+            style: ArrowStyle::None,
+            placement: ArrowPlacement::Under,
+            gap: 0.5,
+        }
+    }
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
     #[default]
@@ -31,6 +66,8 @@ pub struct Text {
     pub combo: String,
     pub modifier: String,
     pub compose: bool,
+    pub space: String,
+    pub symbols: HashMap<String, String>,
     pub show: String,
     pub depth: bool,
 }
@@ -50,6 +87,8 @@ impl Default for Text {
             combo: "#80f294".into(),
             modifier: "#8ab4ff".into(),
             compose: true,
+            space: "␣".into(),
+            symbols: HashMap::new(),
             show: "all".into(),
             depth: true,
         }
@@ -164,6 +203,8 @@ pub struct Config {
     pub mode: Mode,
     pub text: Text,
     pub keyboard: KeyboardKind,
+    pub arrows: Arrows,
+    pub fn_key: bool,
     pub xkb: Xkb,
     pub window: Window,
     pub style: Style,
@@ -177,6 +218,8 @@ impl Default for Config {
             mode: Mode::Keyboard,
             text: Text::default(),
             keyboard: KeyboardKind::Ansi,
+            arrows: Arrows::default(),
+            fn_key: false,
             xkb: Xkb::default(),
             window: Window::default(),
             style: Style::default(),
@@ -259,6 +302,14 @@ mod tests {
             toml::from_str("[window]\ndim_opacity = 0.0\nhover_fade = true\n").unwrap();
         assert_eq!(cfg.window.dim_opacity, 0.0);
         assert!(cfg.window.hover_fade);
+    }
+
+    #[test]
+    fn arrows_parse() {
+        let cfg: Config = toml::from_str("[arrows]\nstyle = \"inverted-t\"\ngap = 1.0\n").unwrap();
+        assert_eq!(cfg.arrows.style, ArrowStyle::InvertedT);
+        assert_eq!(Config::default().arrows.style, ArrowStyle::None);
+        assert_eq!(Config::default().arrows.placement, ArrowPlacement::Under);
     }
 
     #[test]

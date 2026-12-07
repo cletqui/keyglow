@@ -46,10 +46,31 @@ named by what the active layout produces, so dead keys and AltGr work.
     timeout_ms = 2000
     fade_ms = 400
     compose = true          # false: one cap per key
+    space = "␣"             # shown for a typed space in composed text, "" or " " to keep it blank
     show = "all"            # "shortcuts": only show key combinations
     depth = true            # false: flat caps
     modifier = "#8ab4ff"
     combo = "#80f294"
+
+    [text.symbols]          # optional, nothing is replaced by default; the key is the default label, in both modes
+    "⮐" = "󰌑"
+    "⬅" = "󰁮"
+    "⇥" = "󰌒"
+    Shift = "󰘶"
+    Ctrl = "󰘴"
+    Alt = "󰘵"
+    Super = ""
+
+The lit keyboard is the main block only. Arrow keys are opt-in:
+
+    [arrows]
+    style = "inverted-t"    # "none" (default), "inverted-t", or "stacked" (up and down halved, as on a Framework)
+    placement = "under"     # "under" (default): in the bottom row, under the right Shift; "side": extra columns
+    gap = 0.5               # with "side": key units between the main block and the arrows
+
+`fn_key = true` (top level) adds an Fn cap after the left Ctrl. Most keyboards handle Fn in firmware and never send it, so it only lights up if yours does.
+
+Arrow captions are `◀ ▼ ▶ ▲` and can be restyled through `[text.symbols]`.
 
 One key can walk through the three states, off, keyboard, text, off:
 

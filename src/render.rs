@@ -56,6 +56,7 @@ pub struct Renderer {
     home: Vec<u16>,
     color_override: HashMap<u16, Rgb>,
     alpha: f32,
+    symbols: HashMap<String, String>,
     strip_size: f32,
     strip_width: u32,
     strip_bg: Rgb,
@@ -96,6 +97,7 @@ impl Renderer {
             bottom_right: cfg.legend.bottom_right_level,
             home: s.home_keys.iter().filter_map(|n| home_code(n)).collect(),
             alpha: 1.0,
+            symbols: cfg.text.symbols.clone(),
             strip_size: cfg.text.size,
             strip_width: cfg.text.width,
             strip_bg: parse_color(&cfg.text.background),
@@ -409,10 +411,12 @@ impl Renderer {
         if let Some(caption) = &key.caption {
             let size = match caption.as_str() {
                 "⮐" => 0.40,
+                "▲" | "▼" | "◀" | "▶" => 0.20,
                 c if c.chars().count() == 1 => 0.30,
                 _ => 0.26,
             };
-            self.text(pixmap, caption, x, y, w, h, u * size, ink, Anchor::Center);
+            let shown = self.symbols.get(caption).unwrap_or(caption).clone();
+            self.text(pixmap, &shown, x, y, w, h, u * size, ink, Anchor::Center);
             return;
         }
         if !key.labelled {
@@ -436,10 +440,30 @@ impl Renderer {
 
         if base_view {
             if letter {
-                self.text(pixmap, &current, x, y - u * 0.05, w, h, u * 0.40, ink, Anchor::Center);
+                self.text(
+                    pixmap,
+                    &current,
+                    x,
+                    y - u * 0.05,
+                    w,
+                    h,
+                    u * 0.40,
+                    ink,
+                    Anchor::Center,
+                );
             } else {
                 self.text(pixmap, &base1, x, y, w, h, u * 0.26, faint, Anchor::TopLeft);
-                self.text(pixmap, &base0, x, y - u * 0.05, w, h, u * 0.40, ink, Anchor::Center);
+                self.text(
+                    pixmap,
+                    &base0,
+                    x,
+                    y - u * 0.05,
+                    w,
+                    h,
+                    u * 0.40,
+                    ink,
+                    Anchor::Center,
+                );
             }
             if let Some(l) = self.top_right {
                 let s = keymap.level(key.code, l);

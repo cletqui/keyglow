@@ -795,8 +795,7 @@ pub fn snapshot(
         return Ok(());
     }
     let (w, h) = renderer.size(&layout);
-    let mut pixmap =
-            Pixmap::new(w * scale, h * scale).ok_or_else(|| anyhow!("empty pixmap"))?;
+    let mut pixmap = Pixmap::new(w * scale, h * scale).ok_or_else(|| anyhow!("empty pixmap"))?;
     for name in tap {
         let code = key_code(name)?;
         keymap.feed(code, true);
@@ -817,6 +816,12 @@ fn new_strip(cfg: &Config) -> Strip {
     Strip::new(
         cfg.text.compose,
         cfg.text.show == "shortcuts",
+        if cfg.text.space.is_empty() {
+            " ".into()
+        } else {
+            cfg.text.space.clone()
+        },
+        cfg.text.symbols.clone(),
         cfg.text.max_keys,
         Duration::from_millis(cfg.text.timeout_ms),
         Duration::from_millis(cfg.text.fade_ms.max(1)),

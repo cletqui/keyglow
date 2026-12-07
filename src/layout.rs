@@ -1,4 +1,4 @@
-use crate::config::{KeyOverride, KeyboardKind};
+use crate::config::{ArrowPlacement, ArrowStyle, KeyOverride, KeyboardKind};
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug)]
@@ -69,6 +69,155 @@ pub fn finger_index(name: &str) -> Option<Option<usize>> {
 }
 
 impl Layout {
+    pub fn add_fn(&mut self) {
+        self.keys.push(KeyShape {
+            code: 464,
+            rects: vec![Rect {
+                x: 1.2,
+                y: 4.0,
+                w: 1.0,
+                h: 1.0,
+            }],
+            caption: Some("Fn".into()),
+            finger: None,
+            labelled: false,
+        });
+    }
+
+    fn edge(&self, code: u16, right: bool) -> Option<f32> {
+        self.keys.iter().find(|k| k.code == code).map(|k| {
+            let r = k.rects[0];
+            if right { r.x + r.w } else { r.x }
+        })
+    }
+
+    pub fn align_bottom(&mut self) {
+        let is_arrow = |c: u16| matches!(c, 103 | 105 | 106 | 108);
+        let has_arrows = self
+            .keys
+            .iter()
+            .any(|k| is_arrow(k.code) && k.rects[0].y >= 4.0);
+        let fn_right = self.edge(44, false).unwrap_or(2.25);
+        let slash = self.edge(53, false).unwrap_or(11.25);
+        let altgr = self.edge(51, false).unwrap_or(9.25);
+        let arrows_x = if has_arrows { slash } else { self.width };
+        let aw = (self.width - arrows_x) / 3.0;
+        let mut row: Vec<usize> = (0..self.keys.len())
+            .filter(|&i| self.keys[i].rects[0].y >= 4.0 && !is_arrow(self.keys[i].code))
+            .collect();
+        row.sort_by(|&a, &b| self.keys[a].rects[0].x.total_cmp(&self.keys[b].rects[0].x));
+        let span = |i: usize, keys: &mut Vec<KeyShape>, x: f32, w: f32| {
+            let r = &mut keys[i].rects[0];
+            r.x = x;
+            r.w = w;
+        };
+        let mut x = 0.0;
+        let mut right_keys = Vec::new();
+        for &i in &row {
+            let code = self.keys[i].code;
+            if code == 57 {
+                continue;
+            }
+            if self.keys[i].rects[0].x
+                < self.keys[row
+                    .iter()
+                    .copied()
+                    .find(|&j| self.keys[j].code == 57)
+                    .unwrap_or(i)]
+                .rects[0]
+                    .x
+            {
+                let w = match code {
+                    29 => 1.25,
+                    464 => fn_right - 1.25,
+                    _ => 1.0,
+                };
+                span(i, &mut self.keys, x, w);
+                x += w;
+            } else {
+                right_keys.push(i);
+            }
+        }
+        let mut rx = altgr.min(arrows_x);
+        let n = right_keys.len();
+        for (idx, &i) in right_keys.iter().enumerate() {
+            let w = if idx + 1 == n {
+                (arrows_x - rx).max(1.0)
+            } else {
+                1.0
+            };
+            span(i, &mut self.keys, rx, w);
+            rx += w;
+        }
+        if let Some(i) = row.iter().copied().find(|&i| self.keys[i].code == 57) {
+            span(i, &mut self.keys, x, altgr.min(arrows_x) - x);
+        }
+        for k in self
+            .keys
+            .iter_mut()
+            .filter(|k| is_arrow(k.code) && k.rects[0].y >= 4.0)
+        {
+            let col = match k.code {
+                105 => 0.0,
+                103 | 108 => 1.0,
+                _ => 2.0,
+            };
+            k.rects[0].x = arrows_x + col * aw;
+            k.rects[0].w = aw;
+        }
+    }
+
+    pub fn add_arrows(&mut self, style: ArrowStyle, placement: ArrowPlacement, gap: f32) {
+        if style == ArrowStyle::None {
+            return;
+        }
+        let (x0, w) = match placement {
+            ArrowPlacement::Side => (self.width + gap.max(0.0), 1.0),
+            ArrowPlacement::Under => {
+                self.keys
+                    .retain(|k| !(matches!(k.code, 126 | 127) && k.rects[0].y >= 4.0));
+                (self.width - 3.0, 1.0)
+            }
+        };
+        if style == ArrowStyle::InvertedT && placement == ArrowPlacement::Under {
+            for k in self.keys.iter_mut().filter(|k| k.code == 54) {
+                let r = &mut k.rects[0];
+                r.w = (x0 + w - r.x).max(0.75);
+            }
+        }
+        let key = |code: u16, col: f32, y: f32, h: f32, caption: &str| KeyShape {
+            code,
+            rects: vec![Rect {
+                x: x0 + col * w,
+                y,
+                w,
+                h,
+            }],
+            caption: Some(caption.into()),
+            finger: None,
+            labelled: false,
+        };
+        let shapes = match style {
+            ArrowStyle::None => return,
+            ArrowStyle::InvertedT => vec![
+                key(105, 0.0, 4.0, 1.0, "◀"),
+                key(108, 1.0, 4.0, 1.0, "▼"),
+                key(106, 2.0, 4.0, 1.0, "▶"),
+                key(103, 1.0, 3.0, 1.0, "▲"),
+            ],
+            ArrowStyle::Stacked => vec![
+                key(105, 0.0, 4.0, 1.0, "◀"),
+                key(103, 1.0, 4.0, 0.5, "▲"),
+                key(108, 1.0, 4.5, 0.5, "▼"),
+                key(106, 2.0, 4.0, 1.0, "▶"),
+            ],
+        };
+        self.keys.extend(shapes);
+        if placement == ArrowPlacement::Side {
+            self.width = x0 + 3.0 * w;
+        }
+    }
+
     pub fn apply_overrides(&mut self, keys: &HashMap<String, KeyOverride>) {
         for (name, ov) in keys {
             let Ok(key) = name.parse::<evdev::KeyCode>() else {
@@ -202,6 +351,57 @@ mod tests {
     #[test]
     fn iso_rows_are_flush() {
         rows_span_fifteen_units(KeyboardKind::Iso);
+    }
+
+    #[test]
+    fn side_arrows_extend_the_layout() {
+        for style in [ArrowStyle::InvertedT, ArrowStyle::Stacked] {
+            let mut layout = build(KeyboardKind::Ansi);
+            let before = layout.keys.len();
+            layout.add_arrows(style, ArrowPlacement::Side, 0.5);
+            assert_eq!(layout.keys.len(), before + 4);
+            assert!((layout.width - 18.5).abs() < 1e-3);
+        }
+        let mut layout = build(KeyboardKind::Ansi);
+        layout.add_arrows(ArrowStyle::None, ArrowPlacement::Side, 0.5);
+        assert_eq!(layout.width, 15.0);
+    }
+
+    #[test]
+    fn under_arrows_keep_the_bottom_row_flush() {
+        for kind in [KeyboardKind::Ansi, KeyboardKind::Iso] {
+            for style in [ArrowStyle::InvertedT, ArrowStyle::Stacked] {
+                let mut layout = build(kind);
+                layout.add_fn();
+                layout.add_arrows(style, ArrowPlacement::Under, 0.5);
+                layout.align_bottom();
+                assert_eq!(layout.width, 15.0);
+                let mut codes: Vec<u16> = layout.keys.iter().map(|k| k.code).collect();
+                codes.sort_unstable();
+                let n = codes.len();
+                codes.dedup();
+                assert_eq!(n, codes.len());
+                let right = layout
+                    .keys
+                    .iter()
+                    .flat_map(|k| k.rects.iter())
+                    .filter(|r| r.y >= 4.0)
+                    .map(|r| r.x + r.w)
+                    .fold(0.0_f32, f32::max);
+                assert!((right - 15.0).abs() < 1e-3);
+                let mut bottom: Vec<(f32, f32)> = layout
+                    .keys
+                    .iter()
+                    .flat_map(|k| k.rects.iter())
+                    .filter(|r| (r.y - 4.0).abs() < 1e-3)
+                    .map(|r| (r.x, r.x + r.w))
+                    .collect();
+                bottom.sort_by(|a, b| a.0.total_cmp(&b.0));
+                for pair in bottom.windows(2) {
+                    assert!(pair[0].1 <= pair[1].0 + 1e-3, "{pair:?} overlap");
+                }
+            }
+        }
     }
 
     #[test]

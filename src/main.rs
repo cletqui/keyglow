@@ -228,7 +228,11 @@ fn main() -> Result<()> {
     }
 
     if let Some(m) = reloaded.as_deref() {
-        cfg.mode = if m == "text" { Mode::Text } else { Mode::Keyboard };
+        cfg.mode = if m == "text" {
+            Mode::Text
+        } else {
+            Mode::Keyboard
+        };
     }
 
     let mut toggle = cli.toggle;
@@ -251,10 +255,28 @@ fn main() -> Result<()> {
 
     let keymap = keymap::Keymap::new(&cfg.xkb)?;
     let mut layout = layout::build(cfg.keyboard);
+    if cfg.fn_key {
+        layout.add_fn();
+    }
+    layout.add_arrows(cfg.arrows.style, cfg.arrows.placement, cfg.arrows.gap);
+    if cfg.fn_key
+        || (cfg.arrows.style != keyglow::config::ArrowStyle::None
+            && cfg.arrows.placement == keyglow::config::ArrowPlacement::Under)
+    {
+        layout.align_bottom();
+    }
     layout.apply_overrides(&cfg.keys);
 
     if let Some(out) = cli.snapshot {
-        return app::snapshot(&cfg, keymap, layout, &out, &cli.tap, &cli.hold, cli.scale.max(1));
+        return app::snapshot(
+            &cfg,
+            keymap,
+            layout,
+            &out,
+            &cli.tap,
+            &cli.hold,
+            cli.scale.max(1),
+        );
     }
 
     app::run(cfg, keymap, layout, Config::path(cli.config.as_deref()))
